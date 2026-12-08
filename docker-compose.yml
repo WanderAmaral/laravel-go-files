@@ -1,0 +1,24 @@
+services:
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    working_dir: /var/www/html
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./dashboard:/var/www/html
+      - dashboard_vendor:/var/www/html/vendor
+    command: sh -c "composer install --no-interaction && php artisan key:generate --force && php artisan serve --host=0.0.0.0 --port=8000"
+
+  engine:
+    build:
+      context: ./engine
+      dockerfile: Dockerfile
+    working_dir: /workspace
+    volumes:
+      - ./engine:/workspace
+    command: sh -c "echo 'Engine Go preparada; nenhum código executável foi implementado.' && tail -f /dev/null"
+
+volumes:
+  dashboard_vendor:
