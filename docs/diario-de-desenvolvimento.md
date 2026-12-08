@@ -22,3 +22,24 @@ Este arquivo registra as mudanças feitas no projeto, os motivos e os passos par
 4. Abrir a aplicação local para conferir a apresentação em desktop e celular.
 
 **Validação:** `php artisan route:list --path=/` confirmou que a rota raiz está registrada, e `git diff --check` não apontou problemas de whitespace. A validação visual no navegador ainda está pendente.
+
+## Etapa 2 — Requisito inicial da engine
+
+**Objetivo:** definir um primeiro processamento de arquivos que permita validar leitura de arquivos grandes e criar uma linha de base de desempenho.
+
+**Arquivos alterados/criados:**
+
+- `docs/requisitos-mvp.md`: registra o fluxo para leitura sequencial de arquivos `.txt`, contagem de linhas e bytes, apresentação no terminal, regras de contagem, critérios de aceite e decisões ainda pendentes.
+- `docs/diario-de-desenvolvimento.md`: registra esta etapa e como reproduzir a definição do requisito.
+
+**Por que:** antes de implementar a engine, precisamos saber o que significa processar um arquivo e quais resultados comparar. A primeira versão será sequencial para fornecer uma referência mensurável antes da concorrência.
+
+**Como reproduzir:**
+
+1. Definir a entrada como arquivos `.txt` em uma pasta.
+2. Descrever o percurso da entrada até a leitura em fluxo e a saída no terminal.
+3. Especificar o que conta como linha e como medir bytes para eliminar ambiguidades.
+4. Registrar os critérios de aceite e separar as escolhas que ainda precisam ser feitas.
+5. Consultar `docs/requisitos-mvp.md` antes de iniciar a implementação.
+
+**Validação:** revisão documental concluída. Nenhum código da engine foi implementado nesta etapa; as decisões em aberto estão listadas no requisito.
