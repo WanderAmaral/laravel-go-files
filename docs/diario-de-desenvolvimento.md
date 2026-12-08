@@ -43,3 +43,35 @@ Este arquivo registra as mudanças feitas no projeto, os motivos e os passos par
 5. Consultar `docs/requisitos-mvp.md` antes de iniciar a implementação.
 
 **Validação:** revisão documental concluída. Nenhum código da engine foi implementado nesta etapa; as decisões em aberto estão listadas no requisito.
+
+## Etapa 3 — Entrada local de arquivos no dashboard
+
+**Objetivo:** permitir selecionar arquivos `.txt` pela interface e conferir a seleção antes de definir como o dashboard e a engine vão se comunicar.
+
+**Arquivos alterados:**
+
+- `dashboard/resources/views/dashboard.blade.php`: adiciona seleção múltipla pelo explorador de arquivos, área de arrastar e soltar, lista com tamanho dos arquivos e ações para remover um arquivo ou limpar a seleção.
+- `docs/diario-de-desenvolvimento.md`: registra o escopo e o limite desta etapa.
+
+**Por que:** a interface pode começar a receber arquivos enquanto o fluxo de envio, armazenamento e processamento ainda está em definição.
+
+**Limite desta etapa:** a seleção existe somente na memória da página; nenhum arquivo é enviado ao servidor, salvo ou processado. A entrada aceita `.txt`, em linha com o requisito inicial da engine. O mecanismo de integração fica para uma etapa posterior.
+
+## Etapa 4 — Upload e leitura pela engine Go
+
+**Objetivo:** fazer um arquivo `.txt` selecionado no dashboard chegar à engine e produzir as contagens de linhas e bytes nos logs.
+
+**Arquivos alterados/criados:**
+
+- `dashboard/routes/web.php` e `dashboard/app/Http/Controllers/UploadController.php`: recebem múltiplos `.txt`, limitam cada envio a 100 MB e movem arquivos concluídos de `staging` para `ready`.
+- `dashboard/config/filesystems.php` e `dashboard/docker/uploads.ini`: definem o disco de entrada e os limites de upload do PHP.
+- `dashboard/resources/views/dashboard.blade.php`: envia a seleção e mostra confirmação ou erros.
+- `docker-compose.yml`: monta o mesmo volume nos contêineres `dashboard` e `engine`.
+- `engine/main.go`: observa a pasta `ready`, lê arquivos em sequência com buffer fixo de 64 KiB e imprime linhas e bytes, sem remover os arquivos.
+- `docs/requisitos-mvp.md`: atualiza o fluxo e registra os limites conhecidos desta primeira integração.
+
+**Como reproduzir:** subir os contêineres com `docker compose up --build`, abrir `http://localhost:8000`, selecionar e enviar arquivos `.txt`, e acompanhar `docker compose logs -f engine`.
+
+**Limites desta etapa:** as contagens aparecem nos logs, não no dashboard. A engine guarda os arquivos processados apenas em memória; se o contêiner reiniciar, arquivos que continuam na pasta serão lidos novamente.
+
+**Validação:** `docker compose config --quiet` passou. A engine compilou com Go 1.26.2 e uma amostra de duas linhas produziu `linhas=2 bytes=19`. A execução dos contêineres Laravel e Go juntos ainda precisa ser feita no ambiente com acesso ao daemon Docker.

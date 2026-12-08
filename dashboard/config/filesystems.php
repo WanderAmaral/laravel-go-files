@@ -47,6 +47,13 @@ return [
             'report' => false,
         ],
 
+        'incoming' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/incoming'),
+            'throw' => true,
+            'report' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

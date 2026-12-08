@@ -1,61 +1,59 @@
-# Requisitos do MVP — leitura de arquivos TXT
+# Requisitos do MVP — entrada e leitura de arquivos TXT
 
 ## Objetivo
 
-Estabelecer uma primeira versão mensurável da engine Go: ler arquivos `.txt` grandes, contar linhas e bytes, e apresentar os resultados no terminal. Esta versão será a linha de base sequencial para comparações futuras de desempenho.
+Demonstrar o percurso de um arquivo `.txt` desde a seleção no dashboard até a leitura sequencial pela engine Go. A engine conta linhas e bytes em fluxo, sem carregar o arquivo inteiro na memória, e mostra os resultados nos logs do contêiner.
 
-## Fluxo esperado
+## Fluxo
 
-1. O usuário disponibiliza um ou mais arquivos `.txt` em uma pasta de entrada.
-2. A engine lê cada arquivo em fluxo, sem carregar o conteúdo completo na memória.
-3. A engine conta linhas e bytes por arquivo.
-4. A engine apresenta os resultados no terminal.
+1. O usuário seleciona um ou mais arquivos `.txt` no dashboard Laravel.
+2. O Laravel valida os arquivos e os grava em uma pasta temporária no volume compartilhado do Docker.
+3. Após a gravação, o Laravel move cada arquivo para a pasta `ready`, que é observada pela engine.
+4. A engine lê os arquivos `.txt` em sequência e imprime o nome, a quantidade de linhas e os bytes nos logs.
+5. Os arquivos enviados permanecem na pasta de entrada; a engine apenas os lê.
 
 ## Requisitos funcionais
 
-- **RF-01:** aceitar arquivos com extensão `.txt` a partir de uma pasta de entrada.
-- **RF-02:** processar os arquivos um por vez nesta primeira versão.
-- **RF-03:** contar os bytes lidos do conteúdo original, sem depender da codificação do texto.
-- **RF-04:** contar as linhas sem manter o arquivo inteiro em memória.
-- **RF-05:** mostrar no terminal o nome do arquivo, a quantidade de linhas e a quantidade de bytes.
-- **RF-06:** preservar os arquivos de entrada; esta versão apenas os lê.
+- **RF-01:** aceitar arquivos `.txt` enviados pelo dashboard, com limite total de 100 MB por envio.
+- **RF-02:** expor a mesma pasta de entrada aos contêineres Laravel e Go por um volume Docker.
+- **RF-03:** processar arquivos um por vez nesta primeira versão.
+- **RF-04:** contar bytes brutos do arquivo, sem depender da codificação do texto.
+- **RF-05:** contar linhas em fluxo, sem manter o arquivo inteiro em memória.
+- **RF-06:** mostrar nos logs o nome do arquivo, as linhas e os bytes.
+- **RF-07:** preservar os arquivos enviados; a engine não os altera nem remove.
 
-## Regra inicial para contagem de linhas
+## Regra para contagem de linhas
 
-- Cada caractere `LF` (`\n`) encerra uma linha; arquivos com `CRLF` (`\r\n`) também contam uma linha por separador.
-- Se o arquivo não estiver vazio e terminar sem `LF`, o conteúdo final conta como uma linha.
+- Cada caractere LF (`\n`) encerra uma linha; arquivos com CRLF (`\r\n`) contam uma linha por separador.
+- Se o arquivo não estiver vazio e terminar sem LF, o conteúdo final conta como uma linha.
 - Um arquivo vazio tem zero linhas.
-- Um `LF` final não cria uma linha vazia adicional.
+- Um LF final não cria uma linha vazia adicional.
 
-Os bytes são contados como bytes brutos do arquivo. Por isso, a quantidade não representa necessariamente caracteres visíveis.
+Os bytes são contados como bytes brutos do arquivo. A quantidade não representa necessariamente caracteres visíveis.
 
 ## Requisitos não funcionais
 
-- **RNF-01:** o uso de memória não deve crescer proporcionalmente ao tamanho total do arquivo; a leitura deve usar memória limitada por buffers.
-- **RNF-02:** a primeira execução deve ser sequencial para fornecer uma referência antes de introduzir concorrência.
-- **RNF-03:** a execução deve ser reproduzível com os mesmos arquivos e condições registradas.
+- **RNF-01:** a leitura usa buffer fixo de 64 KiB, então o uso de memória não cresce com o tamanho do arquivo.
+- **RNF-02:** o processamento é sequencial para fornecer uma referência antes de introduzir concorrência.
+- **RNF-03:** a engine verifica a pasta de entrada a cada segundo e processa cada arquivo uma vez por execução do contêiner.
 
 ## Fora do escopo desta versão
 
 - Worker pool, goroutines e comparação concorrente.
-- API HTTP, dashboard conectado e SSE.
-- Alteração, cópia, conversão ou persistência dos arquivos.
-- Banco de dados, mensageria, retry ou armazenamento externo.
+- Comunicação HTTP direta entre Laravel e Go, SSE ou atualização de métricas no dashboard.
+- Banco de dados para resultados, mensageria, retry e armazenamento externo.
+- Conversão, alteração ou remoção dos arquivos enviados.
 
 ## Critérios de aceite
 
-- Um arquivo vazio, um arquivo com `LF`, um arquivo com `CRLF` e um arquivo sem quebra de linha final produzem as contagens conforme as regras acima.
-- Arquivos maiores que a memória disponível podem ser lidos sem carregar todo o conteúdo de uma vez.
-- O terminal mostra as contagens de linhas e bytes para cada arquivo processado.
-- A mesma entrada pode ser usada posteriormente para comparar a versão sequencial com uma versão concorrente.
+- Enviar pelo dashboard arquivos vazios, com LF, com CRLF e sem quebra de linha final produz as contagens definidas acima nos logs da engine.
+- A engine identifica os arquivos novos sem interromper o serviço.
+- Arquivos maiores que a memória disponível podem ser lidos com o buffer fixo.
+- Os arquivos originais permanecem disponíveis no volume de entrada após a leitura.
 
-## Decisões ainda pendentes
+## Limites conhecidos e decisões futuras
 
-- Como a pasta de entrada será informada: argumento da CLI, configuração ou caminho padrão.
-- Se a descoberta de arquivos será somente no nível superior da pasta ou também recursiva.
-- Como tratar erros de abertura/leitura: parar no primeiro erro ou continuar com os próximos arquivos.
-- Formato exato da saída no terminal e se haverá totais agregados.
-- Tamanhos e conjunto de arquivos usados na medição inicial de desempenho.
-- Quais métricas de desempenho serão registradas além de tempo e bytes por segundo.
-
-Esses pontos devem ser resolvidos no desenho do fluxo antes da implementação. Não são necessários para estabelecer o objetivo e as regras de contagem deste requisito.
+- O limite inicial é 100 MB por envio; limites maiores exigem rever a configuração de upload do PHP e do servidor.
+- A engine guarda em memória quais arquivos já processou; reiniciá-la faz com que leia novamente os arquivos que continuam na pasta.
+- Os resultados ainda não são salvos nem exibidos no dashboard; nesta versão são consultados com `docker compose logs -f engine`.
+- Permanecem para etapas futuras: deduplicação entre reinícios, política de retenção, como sinalizar falhas de leitura no dashboard e como persistir resultados.

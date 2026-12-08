@@ -3,6 +3,7 @@ node_modules/
 .git/
 .env
 storage/logs/
+storage/app/private/incoming/
 storage/framework/cache/
 storage/framework/sessions/
 storage/framework/views/

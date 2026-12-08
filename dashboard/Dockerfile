@@ -14,6 +14,8 @@ COPY composer.json composer.lock ./
 
 RUN composer install --no-interaction --no-dev --prefer-dist --no-scripts
 
+COPY docker/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+
 COPY . .
 
 EXPOSE 8000
