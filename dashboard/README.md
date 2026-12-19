@@ -1,59 +1,35 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Dashboard Laravel
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+O dashboard recebe uploads, registra estados no SQLite e entrega HTML atualizado ao navegador. A [instalação com Docker](../README.md) inicia também a [engine Go](../engine/README.md).
 
-## About Laravel
+## Onde encontrar cada responsabilidade
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+| Entrada | Caminho no código |
+| --- | --- |
+| GET / | [Rotas web](routes/web.php) e [dashboard.blade.php](resources/views/dashboard.blade.php) |
+| POST /uploads | [UploadRequest](app/Http/Requests/UploadRequest.php), [UploadController](app/Http/Controllers/UploadController.php) e [UploadService](app/Services/UploadService.php) |
+| POST /api/processing | [Rotas da API](routes/api.php), [ReportRequest](app/Http/Requests/ReportRequest.php), [ProcessingController](app/Http/Controllers/ProcessingController.php) e [ProcessingService](app/Services/ProcessingService.php) |
+| GET /api/activity | [ActivityService](app/Services/ActivityService.php), [atividade](resources/views/activity.blade.php) e [desempenho](resources/views/performance.blade.php) |
+| Discos e arquivos | [config/filesystems.php](config/filesystems.php) e [volume do Compose](../docker-compose.yml) |
+| Interação no navegador | [JavaScript](public/assets/dashboard.js) e [CSS](public/assets/dashboard.css) servidos diretamente pelo Laravel |
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Os Form Requests validam entradas antes dos controladores. Os controladores escolhem a resposta HTTP. Os serviços cuidam da reserva e publicação dos arquivos, das transições de estado e da consulta do painel. Veja o [passo a passo da integração](../docs/integracao.md).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Persistência
 
-## Learning Laravel
+As [migrações](database/migrations/) criam a estrutura padrão do framework e três mudanças específicas da aplicação.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+| Migração | Objetivo |
+| --- | --- |
+| 000001_create_file_processings | Uma linha por arquivo, nome armazenado único, estado, contagens, duração e erro |
+| 000002_add_batch_metrics | Agrupa um envio por batch_id e mede seu intervalo em milissegundos |
+| 000003_create_upload_requests | Mantém a associação entre chave de idempotência e assinatura do lote |
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+O serviço consulta a maior data de confirmação do lote e a menor data de início. Arquivos anteriores à medição por lote podem ter batch_id nulo. Eles continuam nos indicadores gerais. O Go não precisa de acesso ao SQLite.
 
-## Laravel Sponsors
+## Testes
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+Execute `docker compose exec -T dashboard php artisan test` na raiz. O [phpunit.xml](phpunit.xml) seleciona SQLite em memória. Os testes de envio usam um disco simulado.
 
-### Premium Partners
-
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- [ProcessingTest](tests/Feature/ProcessingTest.php) cobre autenticação, falha de leitura, retomada e métricas.
+- [IdempotencyTest](tests/Feature/IdempotencyTest.php) cobre reenvio, conflito, publicação parcial e repetição do resultado.

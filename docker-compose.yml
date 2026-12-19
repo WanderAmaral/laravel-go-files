@@ -5,24 +5,40 @@ services:
       dockerfile: Dockerfile
     working_dir: /var/www/html
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./dashboard:/var/www/html
       - dashboard_vendor:/var/www/html/vendor
+      # O Laravel publica em incoming/ready. A engine monta o mesmo volume abaixo.
       - incoming_files:/var/www/html/storage/app/private/incoming
     command: >-
       sh -c "if [ ! -f .env ]; then cp .env.example .env; fi &&
       composer install --no-interaction &&
       if ! grep -q '^APP_KEY=.' .env; then php artisan key:generate --force; fi &&
       touch database/database.sqlite &&
+      php -r 'umask(0077); file_put_contents(\"storage/app/private/incoming/.engine-token\", bin2hex(random_bytes(32))) === 64 || exit(1); chmod(\"storage/app/private/incoming/.engine-token\", 0600);' &&
       php artisan migrate --force &&
       php artisan serve --host=0.0.0.0 --port=8000"
 
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 2m
+
   engine:
+    depends_on:
+      dashboard:
+        condition: service_healthy
     build:
       context: ./engine
       dockerfile: Dockerfile
     working_dir: /workspace
+    environment:
+      # Na rede do Compose, dashboard é o nome DNS do serviço Laravel.
+      PROCESSING_URL: http://dashboard:8000/api/processing
+      ENGINE_WORKERS: "${ENGINE_WORKERS:-4}"
     volumes:
       - ./engine:/workspace
       - incoming_files:/workspace/incoming

@@ -1,5 +1,7 @@
 # Requisitos do MVP — entrada e leitura de arquivos TXT
 
+> Registro histórico da primeira versão sequencial. Para o fluxo atual, consulte o [guia de integração](integracao.md).
+
 ## Objetivo
 
 Demonstrar o percurso de um arquivo `.txt` desde a seleção no dashboard até a leitura sequencial pela engine Go. A engine conta linhas e bytes em fluxo, sem carregar o arquivo inteiro na memória, e mostra os resultados nos logs do contêiner.

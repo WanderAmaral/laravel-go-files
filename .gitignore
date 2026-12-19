@@ -1,0 +1,6 @@
+/.env
+/engine/incoming/
+/engine/engine
+/engine/lote-*/
+/dashboard/database/*.sqlite*
+/dashboard/storage/app/private/incoming/
