@@ -47,7 +47,7 @@ flowchart LR
     L -->|HTML parcial| UI
 ```
 
-O mesmo arquivo aparece em dois caminhos. [UploadService](dashboard/app/Services/UploadService.php) publica em `incoming/ready`. A [engine](engine/main.go) vê o arquivo em `/workspace/incoming/ready` graças ao [Compose](docker-compose.yml). O [cliente HTTP em Go](engine/report.go) envia o estado e as contagens. O [ProcessingService](dashboard/app/Services/ProcessingService.php) persiste o resultado.
+O mesmo arquivo aparece em dois caminhos. [UploadService](dashboard/app/Services/UploadService.php) publica em `incoming/ready`. A [engine](engine/watcher.go) vê o arquivo em `/workspace/incoming/ready` graças ao [Compose](docker-compose.yml). O [cliente HTTP em Go](engine/report.go) envia o estado e as contagens. O [ProcessingService](dashboard/app/Services/ProcessingService.php) persiste o resultado.
 
 **Para estudar o código**, siga o [guia da integração, passo a passo](docs/integracao.md). Ele acompanha um TXT, explica os canais, o WaitGroup, a leitura em blocos, os retornos HTTP e as falhas que podem provocar outra tentativa.
 
@@ -84,7 +84,7 @@ docker compose down
 
 O SQLite fica no diretório local do dashboard e os TXT permanecem no volume nomeado. Use arquivos de demonstração. A aplicação foi preparada para uso local, sem login, com a porta 8000 vinculada a 127.0.0.1.
 
-- [Operação, configuração, testes e diagnóstico](docs/operacao.md)
+- [Propósito e fluxo do projeto](docs/visao-do-projeto.md), [idempotência](docs/idempotencia.md) e [operação local](docs/operacao.md)
 - [Mapa do Laravel](dashboard/README.md) e [guia da engine Go](engine/README.md)
 - [Integração contínua](.github/workflows/ci.yml) para pushes e pull requests
 - [Requisitos iniciais](docs/requisitos-mvp.md) e [diário de desenvolvimento](docs/diario-de-desenvolvimento.md)

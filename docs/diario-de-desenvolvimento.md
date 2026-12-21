@@ -156,3 +156,36 @@ A validação passou para UploadRequest e ReportRequest. UploadService publica o
 A porta do painel foi limitada ao computador local. O Compose agora espera a resposta de /up antes de iniciar a engine. O workflow na raiz executa testes e verificações em pushes e pull requests.
 
 Em um ambiente isolado, um envio pelo Chrome dos três TXT de exemplo retornou 9 linhas e 237 bytes. O [guia de integração](integracao.md) detalha os pontos em que os dois serviços se comunicam.
+
+## 21/12/2026 — Mapa do fluxo e refatoração da engine
+
+**Objetivo:** tornar o caminho de execução mais fácil de acompanhar durante o aprendizado de Go e explicar o resultado do processamento e a idempotência.
+
+**Arquivos Go alterados/criados:**
+
+- `engine/main.go`: ficou como ponto de entrada pequeno.
+- `engine/app.go`: passou a concentrar o ciclo de vida da aplicação e as varreduras.
+- `engine/config.go`: passou a ler a pasta de entrada e `ENGINE_WORKERS`.
+- `engine/watcher.go`: passou a descobrir arquivos pendentes e preparar o lote.
+- `engine/processor.go`: passou a executar o fluxo de um arquivo e contar trabalhos ativos.
+- `engine/file_counter.go`: passou a conter a leitura em blocos e a contagem de linhas/bytes.
+- `engine/README.md`: atualizado com mapa de arquivos e caminho das chamadas.
+
+**Documentação alterada/criada:**
+
+- `docs/visao-do-projeto.md`: explica que o projeto observa processamento real e apresenta os resultados, embora não transforme os TXT.
+- `docs/idempotencia.md`: explica a chave do lote, o relatório por arquivo, as repetições seguras e os limites atuais.
+- `README.md`: ganhou links para os guias de propósito, idempotência e operação.
+- `docs/diario-de-desenvolvimento.md`: registra esta etapa.
+
+**Por que:** a engine concentrava descoberta, coordenação, processamento e leitura no mesmo arquivo. Separar por responsabilidade permite estudar uma parte de cada vez mantendo as funções dentro do mesmo pacote Go, sem acrescentar dependências nem mudar o fluxo de processamento.
+
+**Como reproduzir:**
+
+1. Começar em `engine/main.go` e seguir `run` em `engine/app.go`.
+2. Ver a leitura de opções em `engine/config.go`.
+3. Seguir a descoberta em `engine/watcher.go`, a distribuição em `engine/pool.go` e a execução em `engine/processor.go`.
+4. Abrir `engine/file_counter.go` para estudar a leitura em blocos.
+5. Ler `docs/visao-do-projeto.md` e `docs/idempotencia.md` para ligar o código ao fluxo visível no Laravel.
+
+**Validação:** `gofmt` foi aplicado e `go build ./...` compilou todos os pacotes Go. `git diff --check` não apontou problemas de whitespace. A suíte de testes existente não foi executada nesta etapa.

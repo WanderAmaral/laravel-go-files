@@ -45,7 +45,7 @@ O sistema de arquivos e o banco têm mecanismos de persistência separados. Se u
 
 ## 4. O Go encontra o trabalho
 
-O comando do Compose passa `/workspace/incoming/ready` a [main.go](../engine/main.go). A função `processReadyFiles` usa `os.ReadDir`, verifica extensão, tipo, tamanho e data de modificação. Ela reúne em uma varredura arquivos de um ou mais envios. O [pool](../engine/pool.go) distribui os índices entre workers.
+O comando do Compose passa `/workspace/incoming/ready` à engine. `processReadyFiles`, em [watcher.go](../engine/watcher.go), usa `os.ReadDir`, verifica extensão, tipo, tamanho e data de modificação. Ela reúne em uma varredura arquivos de um ou mais envios. O [pool](../engine/pool.go) distribui os índices entre workers.
 
 O processo principal espera a varredura terminar e então dorme um segundo. Um novo arquivo que chega durante uma leitura demorada pode esperar o lote em curso. A [explicação do Go](../engine/README.md) detalha o controle de concorrência.
 
