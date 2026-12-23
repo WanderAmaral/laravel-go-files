@@ -84,6 +84,7 @@ docker compose down
 
 O SQLite fica no diretório local do dashboard e os TXT permanecem no volume nomeado. Use arquivos de demonstração. A aplicação foi preparada para uso local, sem login, com a porta 8000 vinculada a 127.0.0.1.
 
+- [Construção passo a passo desde o Laravel vazio](docs/README-construcao-do-zero.md)
 - [Propósito e fluxo do projeto](docs/visao-do-projeto.md), [idempotência](docs/idempotencia.md) e [operação local](docs/operacao.md)
 - [Mapa do Laravel](dashboard/README.md) e [guia da engine Go](engine/README.md)
 - [Integração contínua](.github/workflows/ci.yml) para pushes e pull requests
