@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -12,45 +14,62 @@ import (
 
 // Os nomes JSON correspondem às regras de ReportRequest no Laravel.
 type report struct {
-	Name     string  `json:"stored_name"`
-	Status   string  `json:"status"`
-	Lines    int64   `json:"total_lines"`
-	Bytes    int64   `json:"total_bytes"`
-	Duration float64 `json:"processing_time_ms"`
+	Name        string  `json:"stored_name"`
+	Status      string  `json:"status"`
+	WorkerID    string  `json:"worker_id"`
+	Workers     int     `json:"workers"`
+	RetryReason string  `json:"retry_reason,omitempty"`
+	BytesRead   int64   `json:"bytes_read,omitempty"`
+	Lines       int64   `json:"total_lines"`
+	Bytes       int64   `json:"total_bytes"`
+	Duration    float64 `json:"processing_time_ms"`
 }
 
 var client = http.Client{Timeout: 5 * time.Second}
 
+// Um 204 interrompe a leitura sem registrar falha, inclusive no cancelamento.
+var errFinished = errors.New("arquivo já finalizado ou cancelado")
+
+type statusError int
+
+func (s statusError) Error() string {
+	return fmt.Sprintf("dashboard: %d %s", s, http.StatusText(int(s)))
+}
+
 // Sem PROCESSING_URL, a execução local só registra as contagens nos logs.
-func sendReport(dir string, data report) (bool, error) {
-	url := os.Getenv("PROCESSING_URL")
-	if url == "" {
-		return false, nil
+func (cfg engineConfig) sendReport(ctx context.Context, data report) error {
+	if cfg.url == "" {
+		return nil
 	}
 	// Releitura por requisição permite que o dashboard troque o token ao reiniciar.
-	token, err := os.ReadFile(filepath.Join(dir, "..", ".engine-token"))
+	token, err := os.ReadFile(filepath.Join(cfg.inputDir, "..", ".engine-token"))
 	if err != nil {
-		return false, err
+		return err
 	}
+	data.WorkerID = cfg.workerID
+	data.Workers = cfg.workers
 	body, err := json.Marshal(data)
 	if err != nil {
-		return false, err
+		return err
 	}
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.url, bytes.NewReader(body))
 	if err != nil {
-		return false, err
+		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+string(token))
+	req.Header.Set("Authorization", "Bearer "+string(bytes.TrimSpace(token)))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 && res.StatusCode != 204 {
-		return false, fmt.Errorf("dashboard: %s", res.Status)
+	switch res.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusNoContent:
+		return errFinished
+	default:
+		return statusError(res.StatusCode)
 	}
-	// ProcessingController devolve 204 se o arquivo já atingiu um estado final.
-	return res.StatusCode == 204, nil
 }

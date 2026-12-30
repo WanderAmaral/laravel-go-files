@@ -4,8 +4,14 @@ services:
       context: ./dashboard
       dockerfile: Dockerfile
     working_dir: /var/www/html
+    environment:
+      PHP_CLI_SERVER_WORKERS: "4"
+      FILE_RETENTION_DAYS: "${FILE_RETENTION_DAYS:-0}"
     ports:
       - "127.0.0.1:8000:8000"
+    # O disco simulado dos testes fica no contêiner, fora da pasta do usuário.
+    tmpfs:
+      - /var/www/html/storage/framework/testing
     volumes:
       - ./dashboard:/var/www/html
       - dashboard_vendor:/var/www/html/vendor
@@ -18,7 +24,8 @@ services:
       touch database/database.sqlite &&
       php -r 'umask(0077); file_put_contents(\"storage/app/private/incoming/.engine-token\", bin2hex(random_bytes(32))) === 64 || exit(1); chmod(\"storage/app/private/incoming/.engine-token\", 0600);' &&
       php artisan migrate --force &&
-      php artisan serve --host=0.0.0.0 --port=8000"
+      if [ \"$$FILE_RETENTION_DAYS\" != 0 ]; then php artisan schedule:work & fi &&
+      exec php artisan serve --no-reload --host=0.0.0.0 --port=8000"
 
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
@@ -42,7 +49,7 @@ services:
     volumes:
       - ./engine:/workspace
       - incoming_files:/workspace/incoming
-    command: go run . /workspace/incoming/ready
+    command: sh -c "go build -o /tmp/engine . && exec /tmp/engine /workspace/incoming/ready"
 
 volumes:
   dashboard_vendor:

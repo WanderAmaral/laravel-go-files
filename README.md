@@ -2,7 +2,9 @@
 
 Envie arquivos TXT pelo navegador e acompanhe a contagem de linhas e bytes sem recarregar a página. O Laravel organiza os envios e salva os resultados em SQLite. Uma engine em Go lê os arquivos em paralelo, com um limite de workers configurável.
 
-![Resultado de um envio com três arquivos, métricas da engine e comparação de tempos](docs/imagens/painel.png)
+**Primeiro acesso?** Siga o [teste guiado de três arquivos](docs/primeiro-teste.md) ou abra **Como funciona** no painel.
+
+![Painel com a contagem dos três TXT de exemplo](docs/imagens/painel.png)
 
 ## Rodar localmente
 
@@ -13,9 +15,11 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
+Ao atualizar uma instalação existente, [reinicie os dois serviços juntos](docs/operacao.md#atualizar-uma-instalação-existente). O Laravel executa a migração de reservas e eventos. O protocolo da engine passou a exigir a identificação da instância e a quantidade de workers.
+
 Abra [localhost:8000](http://localhost:8000). No primeiro acesso, o Compose prepara o ambiente do Laravel, as dependências, o SQLite, as tabelas e o token da engine. A compilação inicial do Go pode demorar alguns segundos após o início do contêiner.
 
-1. Clique em **Enviar arquivos** e selecione os três TXT de [arquivos-exemplo](arquivos-exemplo/).
+1. Clique em **Enviar arquivos** e depois em **Usar os 3 exemplos**. O painel prepara os três TXT de [arquivos-exemplo](arquivos-exemplo/).
 2. Confira a seleção e confirme o envio. O limite por lote é de 100 arquivos e 100 MiB no total.
 3. Acompanhe a transferência e depois o processamento. O botão **Ver histórico geral** volta aos 20 registros mais recentes.
 
@@ -32,6 +36,18 @@ Abra [localhost:8000](http://localhost:8000). No primeiro acesso, o Compose prep
 ![Seleção dos três arquivos de exemplo antes do envio](docs/imagens/envio.png)
 </details>
 
+## Laboratório de idempotência
+
+1. Clique em **Laboratório** no topo da página. O navegador gera dois TXT pequenos e uma chave para este experimento.
+2. Envie os arquivos, repita a seleção e inverta a ordem. Observe os retornos 201, 200 e 409. A tabela continua com dois arquivos no mesmo lote.
+3. Consulte as tentativas no histórico. Enquanto houver arquivos pendentes, a sessão que criou o lote pode cancelá-los. Após a conclusão ou o cancelamento, ela pode baixar o relatório JSON.
+
+Para simular uma resposta perdida e reiniciar a engine, execute o [laboratório isolado](docs/laboratorio.md) na raiz com PHP, dependências do Laravel e Go instalados localmente.
+
+```bash
+php scripts/laboratorio.php
+```
+
 ## Onde Laravel e Go se encontram
 
 ```mermaid
@@ -44,7 +60,7 @@ flowchart LR
     V -->|Métricas| L
     L -->|Envios e resultados| DB[(SQLite)]
     UI -->|GET /api/activity| L
-    L -->|HTML parcial| UI
+    L -->|HTML parcial e SSE| UI
 ```
 
 O mesmo arquivo aparece em dois caminhos. [UploadService](dashboard/app/Services/UploadService.php) publica em `incoming/ready`. A [engine](engine/watcher.go) vê o arquivo em `/workspace/incoming/ready` graças ao [Compose](docker-compose.yml). O [cliente HTTP em Go](engine/report.go) envia o estado e as contagens. O [ProcessingService](dashboard/app/Services/ProcessingService.php) persiste o resultado.
@@ -53,16 +69,9 @@ O mesmo arquivo aparece em dois caminhos. [UploadService](dashboard/app/Services
 
 ## Concorrência e desempenho
 
-Medições locais em Linux amd64, Intel Core i3-1115G4. Cada valor é a mediana de cinco execuções com oito arquivos de 10 MiB. Os arquivos são reutilizados e podem estar no cache do sistema.
+A engine usa `bytes.Count` em blocos de 64 KiB. O benchmark em Go mede distribuição e leitura de oito arquivos de 10 MiB com 1, 2, 4 e 8 workers. Os arquivos podem estar no cache do sistema.
 
-| Workers | Tempo por lote | Aceleração |
-| ---: | ---: | ---: |
-| 1 | 74,29 ms | 1,00× |
-| 2 | 40,49 ms | 1,83× |
-| 4 | 35,15 ms | 2,11× |
-| 8 | 32,46 ms | 2,29× |
-
-O gráfico do dashboard usa essa referência fixa de leitura. O tempo de cada envio inclui também a fila e a comunicação com o Laravel. O padrão de quatro workers limita as requisições simultâneas e ficou próximo de oito neste teste.
+O botão **Comparar tempos** abre um gráfico com até cinco envios reais concluídos com nomes, ordem e conteúdo iguais. O tempo do lote inclui publicação, fila e comunicação com o Laravel. Para comparar duas configurações, envie os mesmos arquivos em um novo lote após alterar `ENGINE_WORKERS`. O padrão no Compose é 4.
 
 ```bash
 # Alterar a concorrência neste comando
@@ -82,7 +91,7 @@ docker compose exec -T engine go test -race ./...
 docker compose down
 ```
 
-O SQLite fica no diretório local do dashboard e os TXT permanecem no volume nomeado. Use arquivos de demonstração. A aplicação foi preparada para uso local, sem login, com a porta 8000 vinculada a 127.0.0.1.
+O SQLite fica no diretório local do dashboard. Os TXT permanecem no volume nomeado por padrão. A [limpeza automática](docs/operacao.md#retenção-opcional-dos-txt) é opcional e mantém os registros e as chaves. Use arquivos de demonstração. A aplicação foi preparada para uso local, sem login, com a porta 8000 vinculada a 127.0.0.1 no Compose principal. Se houver um override local, use `docker compose -f docker-compose.yml` para aplicar somente a configuração principal.
 
 - [Construção passo a passo desde o Laravel vazio](docs/README-construcao-do-zero.md)
 - [Propósito e fluxo do projeto](docs/visao-do-projeto.md), [idempotência](docs/idempotencia.md) e [operação local](docs/operacao.md)

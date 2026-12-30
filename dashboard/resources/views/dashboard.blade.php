@@ -3,99 +3,110 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f5f7fa">
-    <title>Laravel Go Files · Visão geral</title>
-    <link rel="stylesheet" href="/assets/dashboard.css">
+    <meta name="theme-color" content="#4858e8">
+    <title>Visão geral · Laravel Go Files</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/brand.svg">
+    <link rel="stylesheet" href="/assets/dashboard.css?v={{ filemtime(public_path('assets/dashboard.css')) }}">
+    <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'light' } catch {}</script>
 </head>
 <body>
-    <div class="shell">
-        <header class="topbar">
-            <div class="brand">
-                <span class="brand-mark" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v8.5"/></svg>
-                </span>
-                <span>Laravel Go Files</span>
+    @include('icons')
+    <a class="skip" href="#main">Ir para o conteúdo</a>
+    <header class="topbar">
+        <div class="shell topbar-inner">
+            <a class="brand" href="/"><img src="/assets/brand.svg" alt="" width="36" height="36">Laravel Go Files</a>
+            <nav aria-label="Navegação principal">
+                <button id="overview-nav" type="button" aria-current="page"><svg><use href="#grid"/></svg>Visão geral</button>
+                <button id="lab-nav" type="button"><svg><use href="#flask"/></svg>Laboratório</button>
+            </nav>
+            <div class="tools">
+                <button type="button" class="quiet" data-open="guide" aria-label="Como funciona"><svg><use href="#help"/></svg><span>Como funciona</span></button>
+                <button type="button" class="icon-button" id="theme-button" aria-label="Alternar tema escuro" aria-pressed="false" title="Alternar tema">
+                    <svg><use href="#moon"/></svg>
+                </button>
             </div>
-            <span class="project-label">Monitoramento de processamento</span>
-        </header>
+        </div>
+    </header>
 
-        <main>
-            <section class="heading" aria-labelledby="page-title">
-                <div>
-                    <h1 id="page-title">Visão geral</h1>
-                    <p class="subtitle">Processamento de arquivos TXT · Atualização a cada 2 segundos</p>
-                </div>
-                <button class="new-upload" type="button" aria-controls="upload-panel" aria-expanded="{{ $errors->any() ? 'true' : 'false' }}">{{ $errors->any() ? 'Fechar envio' : '＋ Enviar arquivos' }}</button>
-            </section>
+    <main class="shell" id="main">
+        <div class="heading">
+            <div>
+                <h1 id="page-title">Visão geral</h1>
+                <p class="subtitle">Acompanhe os envios e o processamento dos seus arquivos TXT.</p>
+            </div>
+            <button class="primary new-upload" type="button" data-open="upload-panel" aria-haspopup="dialog">
+                <svg><use href="#upload"/></svg>Enviar arquivos
+            </button>
+        </div>
 
-            <section id="upload-panel" @if (!$errors->any()) hidden @endif class="panel upload-panel" aria-labelledby="upload-title">
+        @include('laboratory')
 
-
-                @if ($errors->any())
-                    <div class="upload-feedback upload-error" role="alert">
-                        <p><strong>Não foi possível enviar os arquivos:</strong></p>
-                        <ul>
-                            @foreach ($errors->all() as $error)
-                                <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
-
-                <div class="section-heading">
-                    <div>
-                        <h2 id="upload-title">Entrada de arquivos</h2>
-                        <p class="section-caption">Envie arquivos .txt para a pasta compartilhada com a engine.</p>
-                    </div>
-                    <span class="local-only">Até 100 MB por envio</span>
-                </div>
-
-                <form id="upload-form" action="{{ route('uploads.store') }}" method="POST" enctype="multipart/form-data">
-                    @csrf
-                    <input type="hidden" name="key" value="{{ Str::uuid() }}">
-                    <input class="file-input-hidden" id="file-input" name="files[]" type="file" accept=".txt,text/plain" multiple required>
-                    <label class="upload-dropzone" id="upload-dropzone" for="file-input">
-                        <span class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></span>
-                        <span class="upload-title">Arraste arquivos .txt para cá</span>
-                        <span class="upload-or">ou</span>
-                        <span class="upload-action">Escolher arquivos</span>
-                        <span class="upload-hint">Você pode selecionar vários arquivos .txt, até 100 MB no total. Os originais no seu computador não serão alterados.</span>
-                    </label>
-
-                    <div id="file-queue" hidden>
-                        <div class="queue-heading">
-                            <p class="queue-summary" id="queue-summary"></p>
-                            <button class="text-button" id="clear-files" type="button">Limpar seleção</button>
-                        </div>
-                        <ul class="file-list" id="file-list" aria-label="Arquivos selecionados"></ul>
-                        <div class="queue-actions">
-                            <p class="queue-ready">Pronto para enviar à engine.</p>
-                            <button class="submit-upload" id="submit-upload" type="submit" disabled>Enviar arquivos</button>
-                        </div>
-                    </div>
-                </form>
-                <progress id="transfer" aria-label="Transferência dos arquivos" max="100" hidden></progress>
-                <p class="upload-status" id="upload-status" role="status" aria-live="polite">Acompanhe as contagens de linhas e bytes na atividade recente.</p>
-            </section>
-
-            @if (session('upload_success'))
-                <div class="upload-feedback upload-success" role="status">
-                    Envio recebido. {{ session('upload_success') }} arquivo(s) na pasta de entrada.
-                </div>
-            @endif
-            <div id="tracking" hidden>
+        @if (session('upload_success'))
+            <p class="notice" role="status">O Laravel recebeu {{ session('upload_success') }} arquivo(s).</p>
+        @endif
+        <div id="tracking" hidden data-stream="{{ (int) config('processing.stream') }}"
+             data-uploads="{{ json_encode(array_keys(session('uploads', []))) }}">
+            <div class="batch-message">
+                <button class="quiet" type="button" id="show-all"><svg class="reverse"><use href="#arrow"/></svg>Ver histórico geral</button>
                 <span id="batch-message" role="status"></span>
-                <button class="text-button" type="button" id="show-all">Ver histórico geral</button>
             </div>
-            <p id="activity-error" role="status" hidden>Falha ao atualizar. Tentando novamente…</p>
-            <div id="activity">Carregando atividade…</div>
+            <button class="danger" type="button" id="cancel-batch" hidden>Cancelar lote</button>
+            <a id="download-report" class="secondary" hidden><svg><use href="#download"/></svg>Baixar relatório JSON</a>
+        </div>
+        <p id="notice" class="notice" role="status" hidden></p>
+        <p id="activity-error" class="notice warning" role="alert" hidden>O painel perdeu a conexão. Tentando atualizar novamente…</p>
+        <div id="activity">
+            <div id="metrics"><p role="status">Carregando atividade…</p></div>
+            <div class="summary">
+                <div id="batch-card"></div>
+                <div id="runtime"></div>
+            </div>
+            <section class="panel files" aria-labelledby="jobs-title">
+                <div class="table-heading">
+                    <h2 id="jobs-title">Arquivos recentes</h2>
+                    <div class="filters">
+                        <label class="field"><svg><use href="#search"/></svg>
+                            <input id="search-input" type="search" placeholder="Buscar arquivo" aria-label="Buscar arquivo por nome" autocomplete="off">
+                        </label>
+                        <label class="field"><svg><use href="#filter"/></svg>
+                            <select id="status-filter" aria-label="Filtrar por status">
+                                <option value="">Todos os status</option>
+                                <option value="completed">Concluído</option>
+                                <option value="processing">Processando</option>
+                                <option value="queued">Na fila</option>
+                                <option value="failed">Falha</option>
+                                <option value="cancelled">Cancelado</option>
+                            </select>
+                            <svg class="down"><use href="#right"/></svg>
+                        </label>
+                    </div>
+                </div>
+                <div id="results"></div>
+                <div class="empty" id="no-matches" hidden>
+                    <svg><use href="#search"/></svg>
+                    <h3>Nenhum arquivo encontrado</h3>
+                    <p>Tente outro nome ou status nesta lista.</p>
+                    <button class="secondary" id="reset-filter" type="button">Limpar filtros</button>
+                </div>
+                <div class="table-footer" hidden>
+                    <span id="result-count" role="status"></span>
+                    <div class="pagination">
+                        <button class="icon-button" id="previous" aria-label="Página anterior"><svg class="reverse"><use href="#right"/></svg></button>
+                        <span id="page-number"></span>
+                        <button class="icon-button" id="next" aria-label="Próxima página"><svg><use href="#right"/></svg></button>
+                    </div>
+                </div>
+            </section>
+            <div id="events"></div>
+        </div>
+        <footer><span>Laravel Go Files · Ambiente local</span><span id="connection">Atualização automática</span></footer>
+    </main>
 
-            <footer class="footer">
-                <span>Laravel Go Files · Ambiente local</span>
-                <a href="https://laravel.com/docs" target="_blank" rel="noreferrer">Laravel 12</a>
-            </footer>
-        </main>
-    </div>
-    <script defer src="/assets/dashboard.js"></script>
+    @include('upload')
+    @include('dialogs')
+
+    @foreach (['dashboard', 'upload', 'laboratory'] as $script)
+        <script defer src="/assets/{{ $script }}.js?v={{ filemtime(public_path('assets/'.$script.'.js')) }}"></script>
+    @endforeach
 </body>
 </html>

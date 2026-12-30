@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestWorkerLimit(t *testing.T) {
+func TestPoolRespeitaLimiteEEntregaCadaIndiceUmaVez(t *testing.T) {
 	const workers = 4
 	var visits [17]int
 	var mu sync.Mutex
@@ -16,7 +18,7 @@ func TestWorkerLimit(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runBatch(len(visits), workers, func(i int) {
+		runBatch(t.Context(), len(visits), workers, func(i int) {
 			mu.Lock()
 			visits[i]++
 			active++
@@ -38,16 +40,32 @@ func TestWorkerLimit(t *testing.T) {
 	select {
 	case <-ready:
 	case <-time.After(5 * time.Second):
-		t.Error("workers did not overlap")
+		t.Error("os workers não trabalharam simultaneamente")
 	}
 	close(release)
 	<-done
 	if peak != workers || active != 0 {
-		t.Fatalf("peak=%d active=%d", peak, active)
+		t.Fatalf("pico=%d ativos=%d", peak, active)
 	}
 	for i, n := range visits {
 		if n != 1 {
-			t.Fatalf("job %d visited %d times", i, n)
+			t.Fatalf("tarefa %d executada %d vezes", i, n)
+		}
+	}
+}
+
+func TestParadaDoPoolInterrompeDistribuicaoEAguardaWorkers(t *testing.T) {
+	for _, workers := range []int{1, 4} {
+		ctx, cancel := context.WithCancel(t.Context())
+		var started, finished atomic.Int64
+		runBatch(ctx, 100, workers, func(i int) {
+			started.Add(1)
+			cancel()
+			finished.Add(1)
+		})
+		cancel()
+		if started.Load() == 0 || started.Load() > int64(workers) || started.Load() != finished.Load() {
+			t.Fatalf("workers=%d iniciadas=%d concluídas=%d", workers, started.Load(), finished.Load())
 		}
 	}
 }

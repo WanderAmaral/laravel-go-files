@@ -6,7 +6,9 @@ storage/logs/
 storage/app/private/incoming/
 storage/framework/cache/
 storage/framework/sessions/
+storage/framework/testing/
 storage/framework/views/
+.phpunit.result.cache
 bootstrap/cache/
 
 database/*.sqlite*

@@ -1,0 +1,3 @@
+Cliente: Ana Souza
+Pedido: 1042
+Status: aguardando envio

@@ -19,10 +19,17 @@ jobs:
       - run: cp .env.example .env
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: php artisan key:generate
-      - run: vendor/bin/pint --test app tests routes bootstrap/app.php database/migrations
+      - run: vendor/bin/pint --test app tests routes bootstrap/app.php database/migrations config/processing.php
       - run: node --check public/assets/dashboard.js
+      - run: node --check public/assets/upload.js
+      - run: node --check public/assets/laboratory.js
       - run: php artisan test
       - run: docker compose -f ../docker-compose.yml config --quiet
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - run: php ../scripts/laboratorio.php
 
   go:
     runs-on: ubuntu-latest

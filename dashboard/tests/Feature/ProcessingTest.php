@@ -20,11 +20,12 @@ class ProcessingTest extends TestCase
             ->assertRedirect('/');
         $name = basename($disk->files('ready')[0]);
         $this->assertDatabaseHas('file_processings', ['stored_name' => $name, 'status' => 'queued']);
-        $start = ['stored_name' => $name, 'status' => 'processing'];
+        $file = ['stored_name' => $name, 'worker_id' => str_repeat('a', 32), 'workers' => 4];
+        $start = $file + ['status' => 'processing'];
         $this->postJson('/api/processing', $start)->assertUnauthorized();
         $this->withToken('test')->postJson('/api/processing', $start)->assertOk();
-        $this->postJson('/api/processing', [
-            'stored_name' => $name, 'status' => 'completed',
+        $this->postJson('/api/processing', $file + [
+            'status' => 'completed',
             'total_lines' => 2, 'total_bytes' => 3, 'processing_time_ms' => 0.025,
         ])->assertOk();
         $this->postJson('/api/processing', $start)->assertNoContent();
@@ -37,8 +38,11 @@ class ProcessingTest extends TestCase
         $disk = Storage::fake('incoming');
         $disk->put('.engine-token', 'test');
         $disk->put('ready/old.txt', '');
-        $this->withToken('test')->postJson('/api/processing', ['stored_name' => 'old.txt', 'status' => 'processing'])->assertOk();
-        $this->postJson('/api/processing', ['stored_name' => 'old.txt', 'status' => 'failed', 'processing_time_ms' => 1])->assertOk();
+        $file = ['stored_name' => 'old.txt', 'worker_id' => str_repeat('a', 32), 'workers' => 4];
+        $this->withToken('test')->postJson('/api/processing', $file + ['status' => 'processing'])->assertOk();
+        $this->postJson('/api/processing', $file + ['status' => 'failed', 'processing_time_ms' => 1])->assertOk();
+        $this->postJson('/api/processing', $file + ['status' => 'failed', 'processing_time_ms' => 2])->assertOk();
+        $this->assertDatabaseHas('file_processings', ['stored_name' => 'old.txt', 'processing_time_ms' => 1]);
         $this->get('/api/activity')->assertSee('Erro ao ler o arquivo.');
     }
 

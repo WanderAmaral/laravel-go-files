@@ -25,6 +25,10 @@ class UploadService
                 abort_if(DB::table('upload_requests')->where('id', $id)->value('fingerprint') !== $fingerprint,
                     409, 'Esta chave já foi usada com outros arquivos.');
 
+                foreach (DB::table('file_processings')->where('batch_id', $id)->pluck('id') as $fileId) {
+                    ProcessingService::event($fileId, 'replayed', 'Reenvio reconhecido. O arquivo foi mantido no mesmo lote.');
+                }
+
                 return false;
             }
 
@@ -35,14 +39,16 @@ class UploadService
                 if (! str_ends_with(strtolower($name), '.txt')) {
                     $name .= '.txt';
                 }
-                DB::table('file_processings')->insert([
+                $fileId = DB::table('file_processings')->insertGetId([
                     'batch_id' => $id,
                     'batch_start_ms' => $now->getTimestampMs(),
                     'original_name' => $file->getClientOriginalName(),
+                    'expected_bytes' => $file->getSize(),
                     'stored_name' => Str::uuid().'--'.$name,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
+                ProcessingService::event($fileId, 'queued', 'Arquivo recebido e colocado na fila.');
             }
 
             return true;

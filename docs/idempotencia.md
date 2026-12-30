@@ -1,48 +1,50 @@
 # Idempotência neste projeto
 
-## A ideia
+Imagine que o Laravel gravou o resultado, mas a conexão caiu antes de o Go receber a resposta. Podemos repetir a solicitação? A garantia desejada é manter um único lote por chave e um único resultado final por arquivo. As tentativas podem aparecer no histórico e a engine pode precisar ler o mesmo TXT outra vez.
 
-Uma operação é idempotente quando repetir a mesma solicitação deixa o sistema no mesmo estado final que uma única execução. Isso importa em redes porque o cliente pode não receber a resposta, mesmo quando o servidor já concluiu a operação. Sem uma forma de reconhecer a repetição, o usuário pode criar registros ou trabalhos duplicados ao tentar de novo.
+## 1. O navegador identifica o lote
 
-Idempotência não significa que o código só executa uma vez. Uma leitura pode acontecer de novo; o objetivo é impedir que a repetição produza efeitos finais duplicados ou conflitantes.
+O navegador envia uma chave UUID junto com os arquivos. O [UploadService](../dashboard/app/Services/UploadService.php) calcula uma assinatura a partir dos nomes, da ordem e dos hashes SHA-256 dos conteúdos.
 
-## Chave do envio no Laravel
-
-O navegador envia uma chave UUID junto com o lote. O Laravel calcula uma assinatura a partir dos nomes, da ordem e dos hashes SHA-256 dos conteúdos.
-
-| Requisição | Comportamento |
+| Envio com resposta JSON | O que acontece |
 | --- | --- |
-| Mesma chave e mesmo lote | Retorna o mesmo lote e pode retomar a publicação de arquivos que faltam. |
-| Mesma chave com nomes, ordem ou conteúdo diferente | Responde `409 Conflict`. |
-| Outra chave, mesmo conteúdo | Cria um novo lote intencionalmente. |
+| Chave nova | O Laravel cria o lote e responde `201`. |
+| Mesma chave e mesmo lote | Responde `200` com o mesmo `batch_id` e `replayed=true`. Pode publicar arquivos que ainda estejam em fila e ausentes do disco. |
+| Mesma chave com nomes, ordem ou conteúdo diferentes | Responde `409 Conflict` e preserva o envio original. |
+| Outra chave com o mesmo conteúdo | Cria um novo lote intencionalmente. |
 
-A chave identifica a tentativa lógica do lote; a assinatura verifica se a repetição realmente representa os mesmos arquivos. A chave fica registrada em `upload_requests`, e a transação cria os registros dos arquivos antes de publicá-los na pasta observada pela engine.
+Uma transação registra a chave em `upload_requests` e cria as linhas em `file_processings` antes da publicação em `ready`. Em caso de falha na transferência, tente novamente sem alterar a seleção. A chave por si só não dá permissão para cancelar o lote ou baixar o relatório.
 
-## Resultado por arquivo entre Go e Laravel
+## 2. O Laravel reserva cada arquivo
 
-O identificador `stored_name` identifica um arquivo físico. A engine primeiro envia o estado `processing`. Depois de ler o TXT, envia `completed` ou `failed` com o resultado.
+Cada execução da engine gera um `worker_id`, compartilhado pelas suas goroutines. O campo `workers` informa o limite de concorrência. O Go envia esses campos, o nome físico `stored_name` e o estado para `POST /api/processing`.
 
-- Se o Laravel já tem um estado final, responde `204`; o Go interpreta isso como “pule a leitura”.
-- Se a resposta final se perder depois de gravada, a próxima varredura consulta o Laravel e recebe `204`, evitando outra leitura.
-- Se a comunicação falhar antes de o resultado ser gravado, o arquivo continua pendente e pode ser lido novamente.
-- A repetição do mesmo resultado final é aceita; um resultado incompatível para o mesmo arquivo recebe `409`.
+1. A engine pede para iniciar com `processing`. O [ProcessingService](../dashboard/app/Services/ProcessingService.php) usa uma transação de escrita no SQLite para decidir quem pode ler. A resposta `200` concede uma reserva de 15 segundos.
+2. Durante leituras longas, a engine envia `progress` com os bytes lidos em intervalos de cerca de 500 ms. Cada atualização aceita renova a reserva. Outra instância recebe `423` enquanto a reserva estiver válida.
+3. Se a engine parar, a reserva expira. Uma nova tentativa pode assumir o trabalho e ler desde o início. Um progresso ou resultado enviado pela instância anterior com a reserva vencida recebe `423` enquanto o arquivo estiver em processamento.
+4. A engine responsável envia `completed` ou `failed`. Repetir a confirmação pela mesma instância com o mesmo estado e, em caso de sucesso, as mesmas contagens, retorna `200`. A primeira duração e o horário final permanecem. Alterar as contagens ou o estado gera `409`.
 
-Assim, a leitura pode ser repetida, mas o histórico mantém um resultado final por arquivo. O contador local da engine, baseado em caminho, tamanho e horário de modificação, evita reler a mesma versão durante aquela execução. Depois de um reinício, a proteção durável vem do estado salvo pelo Laravel.
+A reserva protege a gravação do resultado. Uma leitura física pode se sobrepor a outra se a primeira instância ficar tempo demais sem renovar e só depois perceber que perdeu a reserva.
 
-## O que a garantia cobre e o que não cobre
+## 3. O Go recupera uma confirmação
 
-O fluxo atual protege a criação e a publicação de um lote repetido com a mesma chave e protege o registro final por `stored_name`. Ele não garante que o trabalho físico nunca será executado duas vezes. Isso é seguro para a operação atual porque ler e contar o TXT não altera o arquivo.
+O [agendamento de novas tentativas](../engine/retry.go) mantém uma espera por arquivo de 1, 2, 4, 8, 16 e até 30 segundos. A próxima varredura elegível volta a perguntar se deve ler. Outros arquivos podem avançar durante a espera.
 
-Há também um limite importante para escala horizontal: duas instâncias Go podem observar o mesmo arquivo enquanto ele está em `processing` e começar a leitura ao mesmo tempo. O protocolo atual não funciona como uma reserva exclusiva distribuída. Resolver isso exigiria uma decisão adicional de coordenação, como uma reivindicação atômica do trabalho e uma política para reivindicações abandonadas.
+| Situação | Efeito |
+| --- | --- |
+| Falha antes da gravação | O arquivo pode ser lido novamente. |
+| Falha após a gravação | O próximo `processing` recebe `204` e o Go pula a leitura. |
+| Reinício da engine | O mapa em memória começa vazio. Os estados finais continuam no SQLite e geram `204` ao consultar. |
+| Conflito ou dados inválidos no relatório | Com `409` ou `422`, o Go registra o erro e para de repetir essa versão durante a execução. |
 
-Se no futuro o processamento escrever arquivos ou executar efeitos externos, esses efeitos também precisarão aceitar repetição com segurança. A proteção do registro no SQLite, por si só, não desfaz uma escrita duplicada em outro sistema.
+O histórico de eventos distingue um reenvio do formulário, uma nova tentativa de leitura e uma confirmação recuperada. Falhas de comunicação só podem aparecer no Laravel quando a engine consegue voltar a se comunicar.
 
-## Experimentos para entender o comportamento
+## 4. Cancelamento e relatório
 
-1. Envie um lote e repita a mesma solicitação com a mesma chave e os mesmos arquivos: deve voltar o mesmo `batch_id`.
-2. Reuse a chave com um conteúdo diferente: deve receber `409`.
-3. Envie o mesmo conteúdo com uma chave nova: deve aparecer como um novo lote.
-4. Repita um relatório final idêntico para o mesmo `stored_name`: o resultado existente deve permanecer.
-5. Envie contagens diferentes para um registro já finalizado: a API deve rejeitar o conflito.
+A sessão que criou o lote pode cancelar os arquivos em `queued` ou `processing`. O Laravel marca esses arquivos como `cancelled` e preserva os resultados anteriores. Repetir o cancelamento retorna zero novos cancelamentos. A próxima mensagem da engine para um arquivo cancelado recebe `204`, inclusive se a leitura acabou de terminar.
 
-Os testes automatizados existentes em `dashboard/tests/Feature/IdempotencyTest.php` cobrem a repetição e o conflito no envio e no relatório. A explicação detalhada do fluxo está também no [guia de integração](integracao.md).
+Quando todos os arquivos atingem um estado final, o Laravel gera o relatório JSON na resposta do download. Baixar de novo usa os mesmos dados salvos, mesmo depois da [limpeza opcional dos TXT](operacao.md#retenção-opcional-dos-txt).
+
+## Experimentos para a aula
+
+Siga o [laboratório de idempotência](laboratorio.md) para observar os códigos HTTP no painel e simular uma confirmação perdida no terminal. Veja também os testes de [envio e repetição](../dashboard/tests/Feature/IdempotencyTest.php), [reserva e cancelamento](../dashboard/tests/Feature/ProcessingLeaseTest.php) e [falhas de comunicação em Go](../engine/main_test.go).

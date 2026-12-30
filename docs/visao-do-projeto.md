@@ -10,7 +10,7 @@ O projeto demonstra um fluxo real de ponta a ponta:
 4. O Go envia o resultado ao Laravel, que grava o estado e as contagens no SQLite.
 5. O dashboard mostra o andamento, o histórico e métricas da engine.
 
-O arquivo original permanece disponível. A operação atual não transforma o texto nem cria um arquivo de saída: o resultado útil é a medição do processamento — linhas, bytes, duração e estado — apresentada no painel.
+A engine lê os TXT em blocos e preserva o conteúdo. O painel apresenta linhas, bytes, duração, estado e tentativas. A sessão que criou o lote pode baixar os resultados em JSON. Os originais no volume permanecem disponíveis até que seja ativada uma política de retenção.
 
 ## Propósito educacional
 

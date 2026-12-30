@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -34,8 +35,11 @@ func sample() (time.Duration, int64, error) {
 	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano()), resident * int64(os.Getpagesize()), nil
 }
 
-func publishMetrics(dir string, workers int) {
-	path := filepath.Join(dir, "..", ".engine.json")
+func publishMetrics(ctx context.Context, cfg engineConfig) {
+	path := filepath.Join(cfg.inputDir, "..", ".engine.json")
+	// Cada instância prepara seu próprio arquivo antes de substituir a amostra.
+	temp := path + "." + cfg.workerID + ".tmp"
+	defer os.Remove(temp)
 	previous, _, err := sample()
 	if err != nil {
 		log.Print(err)
@@ -44,7 +48,12 @@ func publishMetrics(dir string, workers int) {
 	last := time.Now()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	for range ticker.C {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 		cpu, rss, err := sample()
 		if err != nil {
 			log.Print(err)
@@ -53,14 +62,14 @@ func publishMetrics(dir string, workers int) {
 		now := time.Now()
 		// Tempo de CPU dividido pelo tempo real. 100% equivale a um núcleo ocupado.
 		percent := 100 * float64(cpu-previous) / float64(now.Sub(last))
-		data, err := json.Marshal(snapshot{now.Unix(), workers, active.Load(), percent, rss})
+		data, err := json.Marshal(snapshot{now.Unix(), cfg.workers, active.Load(), percent, rss})
 		last, previous = now, cpu
 		if err == nil {
-			err = os.WriteFile(path+".tmp", data, 0600)
+			err = os.WriteFile(temp, data, 0600)
 		}
 		if err == nil {
 			// ActivityService sempre enxerga uma amostra completa, inclusive durante a troca.
-			err = os.Rename(path+".tmp", path)
+			err = os.Rename(temp, path)
 		}
 		if err != nil {
 			log.Print(err)

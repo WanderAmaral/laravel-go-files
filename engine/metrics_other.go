@@ -2,5 +2,7 @@
 
 package main
 
+import "context"
+
 // As métricas de processo dependem do Linux usado no contêiner.
-func publishMetrics(string, int) {}
+func publishMetrics(context.Context, engineConfig) {}

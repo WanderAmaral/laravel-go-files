@@ -12,7 +12,7 @@ O guia assume Windows com PowerShell e uma pasta de destino nova. A versão Lara
 4. Go envia o estado e o resultado por HTTP ao Laravel.
 5. Laravel grava os resultados no SQLite e o dashboard os apresenta.
 
-O arquivo original permanece no volume. O projeto apresenta contagens e métricas; não transforma o TXT nem cria outro arquivo de saída. A comunicação Go–Laravel é um POST feito pela engine para a API do Laravel. O dashboard atualiza os dados por consultas HTTP periódicas.
+A engine preserva os TXT e comunica início, progresso e resultado à API do Laravel. O dashboard acompanha o processamento e gera um relatório JSON para download. A retenção de TXT é opcional e vem desligada.
 
 ## 0. Conferir as ferramentas
 
@@ -87,6 +87,9 @@ php artisan make:class Services/ActivityService
 
 php artisan make:migration add_batch_metrics
 php artisan make:migration create_upload_requests
+php artisan make:migration add_processing_leases_and_events
+php artisan make:controller ActivityStreamController --invokable
+php artisan make:controller BatchReportController --invokable
 
 Set-Location ..
 ```
@@ -162,7 +165,7 @@ Arquivos principais:
 - `dashboard/app/Http/Controllers/ProcessingController.php`: resposta HTTP.
 - `dashboard/app/Services/ProcessingService.php`: transições e gravação do resultado.
 
-O Go envia `stored_name`, estado, linhas, bytes e duração. O Laravel não precisa abrir o SQLite a partir do Go; cada aplicação mantém sua responsabilidade.
+O Go envia `stored_name`, `worker_id`, `workers`, estado e, conforme a etapa, progresso, linhas, bytes e duração. Consulte o [contrato da integração](integracao.md). O Laravel não precisa abrir o SQLite a partir do Go; cada aplicação mantém sua responsabilidade.
 
 ## 6. Publicar e encontrar arquivos com segurança
 
@@ -204,7 +207,7 @@ O Laravel serve o HTML Blade, CSS e JavaScript. Comece com uma página que permi
 - `dashboard/public/assets/dashboard.js`: upload e atualização periódica.
 - `dashboard/app/Services/ActivityService.php`: dados consultados pelo painel.
 
-O painel consulta o Laravel por HTTP. O Laravel lê SQLite e a amostra de métricas escrita pela engine no volume. Esta versão usa polling HTTP, sem SSE.
+O painel consulta o Laravel por HTTP. O Laravel lê SQLite e a amostra de métricas escrita pela engine no volume. Comece com consultas periódicas. Adicione SSE para o acompanhamento de um lote ativo quando o servidor PHP aceitar requisições em paralelo. Mantenha as consultas periódicas como alternativa.
 
 ## 9. Documentar idempotência e medir
 
@@ -266,5 +269,8 @@ O benchmark compara a leitura em diferentes quantidades de workers, mas não inc
 5. Workers, goroutines, channels e sincronização.
 6. Dashboard, métricas e benchmark.
 7. Idempotência, interrupção e retomada.
+8. Reservas de 15 segundos, progresso em bytes, cancelamento e encerramento da engine.
+9. Testes de falha com [o laboratório](laboratorio.md), espera progressiva e recuperação após reinício.
+10. Comparação entre lotes, SSE, relatório JSON e retenção opcional.
 
-Esse roteiro constrói uma ideia por etapa. Retry com backoff, filas externas, escalabilidade horizontal e SSE permanecem possibilidades de evolução, sem fazer parte do fluxo atual.
+Acompanhe o [mapa atualizado do dashboard](../dashboard/README.md) e o [guia da engine](../engine/README.md) para localizar as implementações correspondentes.

@@ -1,0 +1,4 @@
+Este arquivo contém acentuação: ação, coração, São Paulo.
+Também tem uma linha vazia abaixo.
+
+Fim do exemplo.

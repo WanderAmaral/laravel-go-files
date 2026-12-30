@@ -16,6 +16,11 @@ class UploadController extends Controller
         $id = strtolower($request->validated('key') ?? (string) Str::uuid());
         $created = $service->receive($id, $files);
 
+        // Uma chave repetida não dá a outra sessão o direito de cancelar o lote.
+        if ($created) {
+            $request->session()->put('uploads.'.$id, true);
+        }
+
         if ($request->expectsJson()) {
             return response()->json(['batch_id' => $id, 'replayed' => ! $created], $created ? 201 : 200);
         }

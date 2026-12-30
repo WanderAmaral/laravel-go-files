@@ -1,11 +1,17 @@
 package main
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 // O caminho sequencial também é a referência do benchmark.
-func runBatch(n, workers int, process func(int)) {
+func runBatch(ctx context.Context, n, workers int, process func(int)) {
 	if workers <= 1 || n <= 1 {
 		for i := range n {
+			if ctx.Err() != nil {
+				return
+			}
 			process(i)
 		}
 		return
@@ -16,12 +22,20 @@ func runBatch(n, workers int, process func(int)) {
 	for range min(n, workers) {
 		wg.Go(func() {
 			for i := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
 				process(i)
 			}
 		})
 	}
+dispatch:
 	for i := range n {
-		jobs <- i
+		select {
+		case <-ctx.Done():
+			break dispatch
+		case jobs <- i:
+		}
 	}
 	// Fechar o canal encerra os loops dos workers. Wait aguarda as tarefas em curso.
 	close(jobs)
