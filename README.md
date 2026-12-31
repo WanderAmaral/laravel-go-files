@@ -4,6 +4,8 @@ Envie arquivos TXT pelo navegador e acompanhe a contagem de linhas e bytes sem r
 
 **Primeiro acesso?** Siga o [teste guiado de três arquivos](docs/primeiro-teste.md) ou abra **Como funciona** no painel.
 
+**Vai desenvolver ao vivo?** O [roteiro da live](docs/roteiro-live.md) parte do esqueleto com Laravel, Go e Docker. Ele traz a ordem dos arquivos, os trechos para digitar e o que conferir a cada etapa.
+
 ![Painel com a contagem dos três TXT de exemplo](docs/imagens/painel.png)
 
 ## Rodar localmente

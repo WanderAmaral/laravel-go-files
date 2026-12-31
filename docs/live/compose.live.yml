@@ -1,0 +1,27 @@
+# Copie para a raiz do projeto inicial. Execute com o atalho "live" do roteiro.
+services:
+  dashboard:
+    image: php:8.3-cli
+    working_dir: /var/www/html
+    user: "${HOST_UID:?use o atalho live}:${HOST_GID:?use o atalho live}"
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - ./dashboard:/var/www/html
+    command: php artisan serve --host=0.0.0.0 --port=8000 --no-reload
+
+  engine:
+    image: golang:1.26
+    working_dir: /src
+    environment:
+      WATCH_PATH: /workspace/incoming/ready
+      LARAVEL_URL: http://dashboard:8000
+      REPORT_TOKEN: "${ENGINE_REPORT_TOKEN:?configure dashboard/.env}"
+    volumes:
+      - ./engine:/src:ro
+      - ./dashboard/storage/app/private/incoming:/workspace/incoming:ro
+      - go_cache:/root/.cache/go-build
+    command: go run .
+
+volumes:
+  go_cache:

@@ -1,5 +1,7 @@
 # Construir o Laravel Go Files do zero
 
+Já tem o Laravel, o Go e os dois contêineres no Linux? Abra o [roteiro da live](roteiro-live.md) para começar diretamente pelo formulário e chegar ao primeiro resultado idempotente.
+
 Este guia serve como roteiro de gravação para reconstruir o projeto em etapas. Ele mostra os comandos de criação e aponta os arquivos onde entra a lógica. Comandos como `php artisan make:controller` criam o esqueleto da classe; a lógica específica do projeto é escrita depois, nos arquivos indicados.
 
 O guia assume Windows com PowerShell e uma pasta de destino nova. A versão Laravel fica fixada em 12 para corresponder ao projeto atual.
